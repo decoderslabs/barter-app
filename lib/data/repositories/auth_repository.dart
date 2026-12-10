@@ -71,9 +71,13 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    // WordPress has no server-side logout endpoint — just clear local tokens.
-    // TODO(django-cutover): restore POST /api/auth/logout/ call here.
-    await _tokens.clear();
+    try {
+      await _client.postJson('/auth/logout', body: {});
+    } catch (_) {
+      // Ignore network/token errors when revoking session
+    } finally {
+      await _tokens.clear();
+    }
   }
 
   Future<void> updateCreatorProfile({
@@ -97,6 +101,7 @@ class AuthRepository {
     String? industry,
     String? category,
     String? city,
+    String? country,
     String? bio,
     String? instagram,
     String? logoUrl,
@@ -112,6 +117,7 @@ class AuthRepository {
         if (industry != null) 'industry': industry,
         if (category != null) 'category': category,
         if (city != null) 'city': city,
+        if (country != null) 'country': country,
         if (bio != null) 'bio': bio,
         if (instagram != null) 'instagram': instagram,
         if (logoUrl != null) 'logo_url': logoUrl,
@@ -209,5 +215,46 @@ class AuthRepository {
       '/users/me/deals-history',
       queryParameters: {'page': page, 'per_page': perPage},
     );
+  }
+
+  /// GET /profiles/{username} — public claimable or showcase profile
+  Future<Map<String, dynamic>> getPublicProfile(String username) async {
+    final clean = username.trim().replaceFirst(RegExp(r'^@'), '');
+    return _client.getJson('/profiles/$clean', auth: false);
+  }
+
+  /// POST /profiles/{username}/claim — claim DM-onboarded profile and log in
+  Future<UserDto> claimProfile({
+    required String username,
+    String? claimToken,
+    String? claimCode,
+    required String password,
+    String? email,
+    String? name,
+    String? phone,
+  }) async {
+    final clean = username.trim().replaceFirst(RegExp(r'^@'), '');
+    final data = await _client.postJson(
+      '/profiles/$clean/claim',
+      body: {
+        if (claimToken != null && claimToken.isNotEmpty) 'claim_token': claimToken,
+        if (claimCode != null && claimCode.isNotEmpty) 'claim_code': claimCode,
+        'password': password,
+        if (email != null && email.isNotEmpty) 'email': email,
+        if (name != null && name.isNotEmpty) 'name': name,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      },
+      auth: false,
+    );
+    final access = data['access_token'] as String?;
+    final refresh = data['refresh_token'] as String?;
+    if (access == null || access.isEmpty) {
+      throw ApiException('Claim succeeded but no session token returned');
+    }
+    await _tokens.saveTokens(access: access, refresh: refresh ?? access);
+    if (data['user'] is Map<String, dynamic>) {
+      return UserDto.fromJson(data['user'] as Map<String, dynamic>);
+    }
+    return getMe();
   }
 }

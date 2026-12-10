@@ -237,6 +237,34 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = const AuthState();
   }
 
+  Future<bool> claimProfile({
+    required String username,
+    String? claimToken,
+    String? claimCode,
+    required String password,
+    String? email,
+    String? name,
+    String? phone,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final user = await _auth.claimProfile(
+        username: username,
+        claimToken: claimToken,
+        claimCode: claimCode,
+        password: password,
+        email: email,
+        name: name,
+        phone: phone,
+      );
+      state = AuthState(user: user);
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      return false;
+    }
+  }
+
   Future<void> refreshUser() async {
     final user = await _auth.getMe();
     state = state.copyWith(user: user);

@@ -40,4 +40,13 @@ class DropsRepository {
   Future<void> declineApplication(String campaignId, String appId) async {
     await _client.postJson('/drops/$campaignId/applications/$appId/decline');
   }
+
+  Future<Map<String, dynamic>> cancelCampaign(String campaignId, {String? reason}) async {
+    return _client.postJson(
+      '/drops/$campaignId/cancel',
+      body: {
+        if (reason != null && reason.isNotEmpty) 'reason': reason,
+      },
+    );
+  }
 }

@@ -1,6 +1,9 @@
 import '../../core/network/barter_api_client.dart';
 import '../dto/analytics_dto.dart';
+import '../dto/deal_dto.dart';
+import '../dto/offer_dto.dart';
 import '../dto/paginated_response.dart';
+import '../dto/proposal_dto.dart';
 import '../dto/user_dto.dart';
 import '../mappers/analytics_mapper.dart';
 import '../mappers/brand_dashboard_mapper.dart';
@@ -34,22 +37,49 @@ class BrandRepository {
   final DealRepository _deals;
 
   Future<BrandDashboardData> loadDashboard() async {
-    final user = await _auth.getMe();
-    final offers = await _offers.myOffers();
-    final proposals = await _proposals.listProposals();
-    final deals = await _deals.listDeals();
-    DealsAnalyticsDto? analytics;
     try {
-      final a = await _client.getJson('/analytics/deals');
-      analytics = DealsAnalyticsDto.fromJson(a);
-    } catch (_) {}
+      final dash = await _client.getJson('/brands/dashboard');
+      if (dash['user'] is Map<String, dynamic> &&
+          dash['offers'] is List &&
+          dash['proposals'] is List &&
+          dash['deals'] is List) {
+        return BrandDashboardMapper.compose(
+          user: UserDto.fromJson(dash['user'] as Map<String, dynamic>),
+          offers: (dash['offers'] as List)
+              .map((e) => OfferListItemDto.fromJson(e as Map<String, dynamic>))
+              .toList(),
+          proposals: (dash['proposals'] as List)
+              .map((e) => ProposalListItemDto.fromJson(e as Map<String, dynamic>))
+              .toList(),
+          deals: (dash['deals'] as List)
+              .map((e) => DealListItemDto.fromJson(e as Map<String, dynamic>))
+              .toList(),
+          analytics: dash['kpis'] is Map<String, dynamic>
+              ? DealsAnalyticsDto.fromJson(dash['kpis'] as Map<String, dynamic>)
+              : null,
+        );
+      }
+    } catch (_) {
+      // Fallback to parallel aggregation if backend is pre-2.1
+    }
+
+    final results = await Future.wait([
+      _auth.getMe(),
+      _offers.myOffers(),
+      _proposals.listProposals(),
+      _deals.listDeals(),
+      _client
+          .getJson('/analytics/deals')
+          .then<DealsAnalyticsDto?>((a) => DealsAnalyticsDto.fromJson(a))
+          .catchError((_) => null),
+    ]);
 
     return BrandDashboardMapper.compose(
-      user: user,
-      offers: offers,
-      proposals: proposals,
-      deals: deals,
-      analytics: analytics,
+      user: results[0] as UserDto,
+      offers: results[1] as List<OfferListItemDto>,
+      proposals: results[2] as List<ProposalListItemDto>,
+      deals: results[3] as List<DealListItemDto>,
+      analytics: results[4] as DealsAnalyticsDto?,
     );
   }
 

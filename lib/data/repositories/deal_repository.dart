@@ -136,6 +136,17 @@ class DealRepository {
     await _client.postJson('/deals/$dealId/rate', body: rating);
   }
 
+  /// Flags an abusive review on a completed deal.
+  Future<void> reportReview(String dealId, String reason, {String? details}) async {
+    await _client.postJson(
+      '/deals/$dealId/report-review',
+      body: {
+        'reason': reason,
+        if (details != null && details.isNotEmpty) 'details': details,
+      },
+    );
+  }
+
   Future<String?> firstDealId() async {
     final deals = await listDeals();
     return deals.isEmpty ? null : deals.first.id;

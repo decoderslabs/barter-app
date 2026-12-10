@@ -54,11 +54,19 @@ class _BrandIdentityScreenState extends ConsumerState<BrandIdentityScreen> {
 
     setState(() => _isSubmitting = true);
     try {
+      final locParts = _locationController.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final city = locParts.isNotEmpty ? locParts.first : '';
+      final country = locParts.length > 1 ? locParts.last : null;
       await ref.read(authRepositoryProvider).updateBrandProfile(
         companyName: company,
         website: _websiteController.text.trim(),
         industry: _selectedIndustry != 'Select Category' ? _selectedIndustry : null,
-        city: _locationController.text.trim(),
+        city: city,
+        country: country,
         bio: _bioController.text.trim(),
         instagram: _instagramController.text.trim(),
         requestVerification: _requestVerification,

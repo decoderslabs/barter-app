@@ -59,6 +59,7 @@ import '../features/brand/profile/brand_profile_screen.dart';
 import '../features/brand/profile/brand_manager_profile_screen.dart';
 import '../features/creator/offers/offer_feed_screen.dart';
 import '../features/help/help_center_screen.dart';
+import '../features/profile/public_profile_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -72,6 +73,10 @@ GoRouter createRouter() {
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     routes: [
+      GoRoute(
+        path: '/',
+        redirect: (context, state) => '/splash',
+      ),
       GoRoute(
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
@@ -474,6 +479,18 @@ GoRouter createRouter() {
       GoRoute(
         path: '/help',
         builder: (context, state) => const HelpCenterScreen(),
+      ),
+      GoRoute(
+        path: '/:username',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final username = state.pathParameters['username'] ?? '';
+          final claimToken = state.uri.queryParameters['claim'];
+          return PublicProfileScreen(
+            username: username,
+            claimToken: claimToken,
+          );
+        },
       ),
     ],
   );

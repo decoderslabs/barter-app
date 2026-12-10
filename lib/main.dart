@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/routing/url_strategy_stub.dart'
+    if (dart.library.js_interop) 'core/routing/url_strategy_web.dart';
 
 class _BarterProviderObserver extends ProviderObserver {
   @override
@@ -28,6 +30,7 @@ class _BarterProviderObserver extends ProviderObserver {
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  configureAppUrlStrategy();
   if (kDebugMode) {
     debugPrintRebuildDirtyWidgets = false;
     debugPrint('[Barter] App starting — debug mode');
