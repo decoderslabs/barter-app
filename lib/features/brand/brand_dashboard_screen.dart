@@ -18,6 +18,18 @@ class BrandDashboardScreen extends ConsumerWidget {
     final bc = context.barter;
     final wide = context.isWide;
     final async = ref.watch(brandDashboardProvider);
+    final profileAsync = ref.watch(brandProfileProvider);
+    final offersAsync = ref.watch(myOffersProvider);
+
+    final profile = profileAsync.valueOrNull;
+    if (profile != null &&
+        (profile.name.trim().isEmpty || profile.website.trim().isEmpty)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.go('/brand/onboarding');
+      });
+    }
+
+    final hasNoCampaigns = offersAsync.valueOrNull?.isEmpty ?? false;
 
     return Scaffold(
       backgroundColor: bc.background,
@@ -30,6 +42,44 @@ class BrandDashboardScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _GreetingHeader(data: data, bc: bc),
+              if (hasNoCampaigns) ...[
+                const SizedBox(height: 20),
+                BarterCard(
+                  child: Row(
+                    children: [
+                      Icon(Symbols.campaign, color: bc.primary, size: 28),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Launch your first campaign',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Create a barter offer so creators can discover and apply to your brand.',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: bc.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton(
+                        onPressed: () => context.push('/brand/create-offer'),
+                        child: const Text('Create Campaign'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 32),
               _KpiBar(kpis: data.kpis, bc: bc, wide: wide),
               const SizedBox(height: 40),
@@ -233,24 +283,77 @@ class _QuickActionBtn extends StatelessWidget {
 
 // ─── Journey Grid ─────────────────────────────────────────────────────────────
 
-class _JourneyGrid extends StatelessWidget {
+class _JourneyGrid extends ConsumerWidget {
   const _JourneyGrid({required this.bc, required this.wide});
   final BarterColors bc;
   final bool wide;
 
-  static const _journeys = [
-    (Symbols.campaign, 'Campaigns', '4 active · 2 drafts', '/brand/campaigns', null as int?),
-    (Symbols.rate_review, 'Review Hub', '12 proposals · 3 content', '/brand/review', 15),
-    (Symbols.view_kanban, 'Deal Pipeline', '5 deals in progress', '/brand/pipeline', null),
-    (Symbols.person_search, 'Discover Creators', '1,200+ verified creators', '/brand/discover', null),
-    (Symbols.water_drop, 'Drops', '1 live drop campaign', '/brand/drops', null),
-    (Symbols.analytics, 'Analytics', '3.2M reach this month', '/brand/analytics', null),
-    (Symbols.chat_bubble, 'Inbox', '3 unread messages', '/brand/inbox', 3),
-    (Symbols.bolt, 'Value Engine', 'Calculate barter ROI', '/brand/value-engine', null),
-  ];
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offers = ref.watch(myOffersProvider).valueOrNull ?? [];
+    final activeDeals = ref.watch(brandDashboardProvider).valueOrNull?.kpis.dealsInProgress ?? 0;
+    final activeOffers = offers.where((o) => o.status == 'active' || o.status == 'open').length;
+    final draftOffers = offers.where((o) => o.status == 'draft').length;
+
+    final journeys = [
+      (
+        Symbols.campaign,
+        'Campaigns',
+        offers.isEmpty ? 'Create your first campaign' : '$activeOffers active · $draftOffers drafts',
+        '/brand/campaigns',
+        null as int?,
+      ),
+      (
+        Symbols.rate_review,
+        'Review Hub',
+        'Review creator proposals & content',
+        '/brand/review',
+        null as int?,
+      ),
+      (
+        Symbols.view_kanban,
+        'Deal Pipeline',
+        activeDeals == 0 ? 'No deals in progress' : '$activeDeals deals in progress',
+        '/brand/pipeline',
+        activeDeals > 0 ? activeDeals : null,
+      ),
+      (
+        Symbols.person_search,
+        'Discover Creators',
+        'Browse verified creators',
+        '/brand/discover',
+        null as int?,
+      ),
+      (
+        Symbols.water_drop,
+        'Drops',
+        'Manage product drops',
+        '/brand/drops',
+        null as int?,
+      ),
+      (
+        Symbols.analytics,
+        'Analytics',
+        'Campaign & ROI metrics',
+        '/brand/analytics',
+        null as int?,
+      ),
+      (
+        Symbols.chat_bubble,
+        'Inbox',
+        'Creator messages',
+        '/brand/inbox',
+        null as int?,
+      ),
+      (
+        Symbols.bolt,
+        'Value Engine',
+        'Calculate barter ROI',
+        '/brand/value-engine',
+        null as int?,
+      ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -264,7 +367,7 @@ class _JourneyGrid extends StatelessWidget {
           childAspectRatio: wide ? 1.4 : 1.3,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          children: _journeys
+          children: journeys
               .map((j) => _JourneyTile(
                     icon: j.$1,
                     title: j.$2,

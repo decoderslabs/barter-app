@@ -44,6 +44,107 @@ class BrandProfileScreen extends ConsumerWidget {
     context.go('/welcome');
   }
 
+  Future<void> _showEditBrandDrawer(
+    BuildContext context,
+    WidgetRef ref,
+    BrandProfileModel profile,
+  ) async {
+    final nameCtrl = TextEditingController(text: profile.companyName);
+    final websiteCtrl = TextEditingController(text: profile.website ?? '');
+    final bioCtrl = TextEditingController(text: profile.bio ?? '');
+    final cityCtrl = TextEditingController(text: profile.city ?? '');
+    final igCtrl = TextEditingController(text: profile.instagram ?? '');
+    var saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Edit Brand Profile',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Company Name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: websiteCtrl,
+                  decoration: const InputDecoration(labelText: 'Website'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: cityCtrl,
+                  decoration: const InputDecoration(labelText: 'City'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: igCtrl,
+                  decoration: const InputDecoration(labelText: 'Instagram Handle'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bioCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Brand Bio'),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setModalState(() => saving = true);
+                          try {
+                            await ref.read(authRepositoryProvider).updateBrandProfile(
+                                  companyName: nameCtrl.text.trim(),
+                                  website: websiteCtrl.text.trim(),
+                                  city: cityCtrl.text.trim(),
+                                  instagram: igCtrl.text.trim(),
+                                  bio: bioCtrl.text.trim(),
+                                );
+                            ref.invalidate(brandProfileProvider);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Brand profile updated'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setModalState(() => saving = false);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Failed to update: $e')),
+                              );
+                            }
+                          }
+                        },
+                  child: Text(saving ? 'Saving...' : 'Save Changes'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bc = context.barter;
@@ -57,7 +158,12 @@ class BrandProfileScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: Icon(Symbols.edit, color: bc.onBackground),
-            onPressed: () {},
+            onPressed: () {
+              final profile = async.valueOrNull;
+              if (profile != null) {
+                _showEditBrandDrawer(context, ref, profile);
+              }
+            },
             tooltip: 'Edit Profile',
           ),
           IconButton(
