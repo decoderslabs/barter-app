@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../data/models/brand_profile_model.dart';
+import '../../../providers/api_providers.dart';
 import '../../../providers/app_providers.dart';
 import '../../../theme/barter_colors.dart';
 import '../../../theme/responsive_extension.dart';
@@ -47,13 +48,13 @@ class BrandProfileScreen extends ConsumerWidget {
   Future<void> _showEditBrandDrawer(
     BuildContext context,
     WidgetRef ref,
-    BrandProfileModel profile,
+    BrandProfile profile,
   ) async {
-    final nameCtrl = TextEditingController(text: profile.companyName);
-    final websiteCtrl = TextEditingController(text: profile.website ?? '');
-    final bioCtrl = TextEditingController(text: profile.bio ?? '');
-    final cityCtrl = TextEditingController(text: profile.city ?? '');
-    final igCtrl = TextEditingController(text: profile.instagram ?? '');
+    final nameCtrl = TextEditingController(text: profile.name);
+    final websiteCtrl = TextEditingController(text: profile.website);
+    final bioCtrl = TextEditingController();
+    final cityCtrl = TextEditingController();
+    final igCtrl = TextEditingController();
     var saving = false;
 
     await showModalBottomSheet<void>(
