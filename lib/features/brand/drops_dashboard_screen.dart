@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../data/dto/drops_dto.dart';
+import '../../providers/api_providers.dart';
 import '../../providers/app_providers.dart';
 import '../../theme/barter_colors.dart';
 import '../../theme/responsive_extension.dart';
@@ -72,7 +73,9 @@ class DropsDashboardScreen extends ConsumerWidget {
                 if (wide) ...[
                   const SizedBox(width: 24),
                   FilledButton.icon(
-                    onPressed: () => context.go('/brand/review'),
+                    onPressed: campaign == null
+                        ? null
+                        : () => _showApplicationsSheet(context, ref, campaign),
                     style: FilledButton.styleFrom(
                       backgroundColor: bc.primary,
                       foregroundColor: bc.onPrimary,
@@ -83,20 +86,41 @@ class DropsDashboardScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: 12),
                   IconButton(
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        builder: (_) => SafeArea(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ListTile(leading: const Icon(Icons.edit), title: const Text('Edit Drop'), onTap: () => Navigator.pop(context)),
-                              ListTile(leading: const Icon(Icons.share), title: const Text('Share Drop'), onTap: () => Navigator.pop(context)),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                    onPressed: campaign == null
+                        ? null
+                        : () {
+                            showModalBottomSheet(
+                              context: context,
+                              builder: (sheetCtx) => SafeArea(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ListTile(
+                                      leading: const Icon(Symbols.download),
+                                      title: const Text('Export Shipping CSV'),
+                                      subtitle: Text('/drops/${campaign.id}/shipping-export'),
+                                      onTap: () {
+                                        Navigator.pop(sheetCtx);
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Shipping CSV endpoint ready: /wp-json/barter/v1/drops/${campaign.id}/shipping-export'),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    ListTile(
+                                      leading: Icon(Symbols.cancel, color: bc.error),
+                                      title: Text('Cancel Drop Campaign', style: TextStyle(color: bc.error)),
+                                      onTap: () async {
+                                        Navigator.pop(sheetCtx);
+                                        await _confirmCancelDrop(context, ref, campaign);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                     icon: Icon(Symbols.more_vert, color: bc.onSurface),
                     style: IconButton.styleFrom(
                       backgroundColor: bc.surfaceContainerHigh,
@@ -594,4 +618,152 @@ class _ActivityItem extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> _confirmCancelDrop(
+  BuildContext context,
+  WidgetRef ref,
+  DropsCampaignDto campaign,
+) async {
+  final reasonCtrl = TextEditingController();
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Cancel ${campaign.name}?'),
+      content: TextField(
+        controller: reasonCtrl,
+        maxLines: 2,
+        decoration: const InputDecoration(
+          labelText: 'Cancellation reason',
+          hintText: 'e.g. Event rescheduled or campaign closed',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Keep Live'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Cancel Drop'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await ref.read(dropsRepositoryProvider).cancelCampaign(
+          campaign.id,
+          reason: reasonCtrl.text.trim(),
+        );
+    ref.invalidate(dropsProvider);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Drop campaign cancelled.')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to cancel drop: $e')),
+      );
+    }
+  }
+}
+
+void _showApplicationsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  DropsCampaignDto campaign,
+) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetCtx) => DraggableScrollableSheet(
+      initialChildSize: 0.7,
+      minChildSize: 0.4,
+      maxChildSize: 0.9,
+      expand: false,
+      builder: (_, scrollCtrl) => FutureBuilder<List<DropsApplicationDto>>(
+        future: ref.read(dropsRepositoryProvider).listApplications(campaign.id),
+        builder: (ctx, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Error loading applications: ${snapshot.error}'));
+          }
+          final apps = snapshot.data ?? const [];
+          if (apps.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No creator applications for this drop yet.'),
+              ),
+            );
+          }
+          return ListView.separated(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.all(20),
+            itemCount: apps.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (_, idx) {
+              final app = apps[idx];
+              final isPending = app.status == 'pending';
+              return BarterCard(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            app.creatorName.isNotEmpty ? app.creatorName : 'Creator',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '@${app.creatorUsername} • ${app.status.toUpperCase()}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          if ((app.pitch ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(app.pitch!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (isPending) ...[
+                      IconButton(
+                        icon: const Icon(Symbols.close, color: Colors.red),
+                        tooltip: 'Decline',
+                        onPressed: () async {
+                          await ref.read(dropsRepositoryProvider).declineApplication(campaign.id, app.id);
+                          ref.invalidate(dropsProvider);
+                          if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Symbols.check_circle, color: Colors.green),
+                        tooltip: 'Approve',
+                        onPressed: () async {
+                          await ref.read(dropsRepositoryProvider).approveApplication(campaign.id, app.id);
+                          ref.invalidate(dropsProvider);
+                          if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
 }

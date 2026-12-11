@@ -6,7 +6,7 @@ import 'package:barter_app/features/auth/sign_in_screen.dart';
 import 'package:barter_app/theme/barter_theme.dart';
 
 void main() {
-  testWidgets('SignInScreen builds', (tester) async {
+  testWidgets('SignInScreen builds and renders auth form', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -15,6 +15,7 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('Creator'), findsWidgets);
+
+    expect(find.byType(TextField), findsAtLeastNWidgets(2));
   });
 }

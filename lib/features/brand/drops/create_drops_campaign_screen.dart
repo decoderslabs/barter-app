@@ -1,4 +1,5 @@
 import '../../../providers/api_providers.dart';
+import '../../../providers/app_providers.dart';
 import '../../../widgets/barter_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ class _CreateDropsCampaignScreenState extends ConsumerState<CreateDropsCampaignS
   final TextEditingController _nameController = TextEditingController(text: 'Summer Essentials 2024');
   final TextEditingController _deadlineController = TextEditingController(text: '2024-06-30');
   String _selectedGoal = 'Product Launch';
+  bool _isAutoApproval = false;
   bool _isSubmitting = false;
 
   @override
@@ -44,10 +46,11 @@ class _CreateDropsCampaignScreenState extends ConsumerState<CreateDropsCampaignS
         'name': name,
         'goal': _selectedGoal,
         'total_slots': _slotCount,
-        'approval_mode': 'manual',
+        'approval_mode': _isAutoApproval ? 'auto' : 'manual',
         'application_deadline': deadline,
       };
       await ref.read(dropsRepositoryProvider).createCampaign(payload);
+      ref.invalidate(dropsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Drops campaign launched successfully!')),
@@ -116,7 +119,7 @@ class _CreateDropsCampaignScreenState extends ConsumerState<CreateDropsCampaignS
           const SizedBox(height: 24),
           _DropMechanicsSection(
             slotCount: _slotCount,
-            onSlotCountChanged: (value) => setState(() => _slotCount = value),
+            onSlotCountChanged: (value) => setState(() => _slotCount = value.clamp(1, 1000)),
             bc: bc,
           ),
           const SizedBox(height: 24),
@@ -501,7 +504,7 @@ class _DropMechanicsSection extends StatelessWidget {
                       child: Row(
                         children: [
                           IconButton(
-                            onPressed: () => onSlotCountChanged(slotCount - 1),
+                            onPressed: slotCount > 1 ? () => onSlotCountChanged(slotCount - 1) : null,
                             icon: Icon(Symbols.remove),
                           ),
                           Expanded(
@@ -623,7 +626,7 @@ class _DropMechanicsSection extends StatelessWidget {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(color: bc.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
                   child: Row(children: [
-                    IconButton(onPressed: () => onSlotCountChanged(slotCount - 1), icon: Icon(Symbols.remove)),
+                    IconButton(onPressed: slotCount > 1 ? () => onSlotCountChanged(slotCount - 1) : null, icon: Icon(Symbols.remove)),
                     Expanded(child: Text(slotCount.toString(), style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
                     IconButton(onPressed: () => onSlotCountChanged(slotCount + 1), icon: Icon(Symbols.add), style: IconButton.styleFrom(backgroundColor: bc.primary, foregroundColor: bc.onPrimary)),
                   ]),

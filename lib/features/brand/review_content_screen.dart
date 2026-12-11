@@ -3,18 +3,51 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../data/dto/deal_dto.dart';
+import '../../providers/api_providers.dart';
+import '../../providers/app_providers.dart';
 import '../../theme/barter_colors.dart';
 import '../../theme/responsive_extension.dart';
 import '../../widgets/barter_card.dart';
-import '../../widgets/barter_network_image.dart';
 
-class BrandReviewContentScreen extends ConsumerWidget {
+class BrandReviewContentScreen extends ConsumerStatefulWidget {
   const BrandReviewContentScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BrandReviewContentScreen> createState() => _BrandReviewContentScreenState();
+}
+
+class _BrandReviewContentScreenState extends ConsumerState<BrandReviewContentScreen> {
+  final Set<String> _busyDealIds = {};
+
+  Future<void> _approve(DealListItemDto deal) async {
+    setState(() => _busyDealIds.add(deal.id));
+    try {
+      await ref.read(dealRepositoryProvider).approveDelivery(deal.id);
+      ref.invalidate(myDealsProvider);
+      ref.invalidate(brandDashboardProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Approved content for ${deal.offerTitle}!')),
+        );
+        context.push('/deal/${deal.id}/rate-close');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to approve content: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyDealIds.remove(deal.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bc = context.barter;
     final wide = context.isWide;
+    final dealsAsync = ref.watch(myDealsProvider);
 
     return Scaffold(
       backgroundColor: bc.background,
@@ -35,26 +68,72 @@ class BrandReviewContentScreen extends ConsumerWidget {
                   ),
             ),
             const SizedBox(height: 32),
-            _ContentCard(
-              creatorName: 'Sarah Chen',
-              creatorHandle: '@sarahcreates',
-              campaign: 'Summer Drops 2024',
-              contentType: 'IG Reel',
-              caption: 'Check out my new skincare routine with @premiumbrand! These products have transformed my skin in just 2 weeks. Swipe up to shop!',
-              imageUrl: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=400&h=500&fit=crop',
-              avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop&crop=face',
-              bc: bc,
-            ),
-            const SizedBox(height: 16),
-            _ContentCard(
-              creatorName: 'Marcus Johnson',
-              creatorHandle: '@marcusj',
-              campaign: 'Back to School Collab',
-              contentType: 'YouTube Video',
-              caption: 'Unboxing the latest tech gadgets from @techbrand. These are game changers for students heading back to school!',
-              imageUrl: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=400&h=300&fit=crop',
-              avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face',
-              bc: bc,
+            dealsAsync.when(
+              loading: () => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(40),
+                  child: CircularProgressIndicator(color: bc.primary),
+                ),
+              ),
+              error: (e, _) => BarterCard(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Text('Error loading delivered content: $e'),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () => ref.invalidate(myDealsProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+              data: (deals) {
+                final pendingReview = deals
+                    .where((d) => d.status == 'delivered' || d.status == 'revision_requested')
+                    .toList();
+
+                if (pendingReview.isEmpty) {
+                  return BarterCard(
+                    padding: const EdgeInsets.all(32),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          Icon(Symbols.video_library, size: 42, color: bc.onSurfaceVariant),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No submitted content awaiting review.',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Deliverables submitted by creators in active Deal Rooms will appear here.',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: bc.onSurfaceVariant),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return Column(
+                  children: pendingReview.map((deal) {
+                    final busy = _busyDealIds.contains(deal.id);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _ContentCard(
+                        deal: deal,
+                        busy: busy,
+                        bc: bc,
+                        onOpenDealRoom: () => context.push('/deal/${deal.id}'),
+                        onRequestRevision: () => context.push('/deal/${deal.id}/revision'),
+                        onApprove: busy ? null : () => _approve(deal),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
             ),
           ],
         ),
@@ -65,27 +144,24 @@ class BrandReviewContentScreen extends ConsumerWidget {
 
 class _ContentCard extends StatelessWidget {
   const _ContentCard({
-    required this.creatorName,
-    required this.creatorHandle,
-    required this.campaign,
-    required this.contentType,
-    required this.caption,
-    required this.imageUrl,
-    required this.avatarUrl,
+    required this.deal,
+    required this.busy,
     required this.bc,
+    required this.onOpenDealRoom,
+    required this.onRequestRevision,
+    this.onApprove,
   });
 
-  final String creatorName;
-  final String creatorHandle;
-  final String campaign;
-  final String contentType;
-  final String caption;
-  final String imageUrl;
-  final String avatarUrl;
+  final DealListItemDto deal;
+  final bool busy;
   final BarterColors bc;
+  final VoidCallback onOpenDealRoom;
+  final VoidCallback onRequestRevision;
+  final VoidCallback? onApprove;
 
   @override
   Widget build(BuildContext context) {
+    final creatorName = deal.creatorUsername.isNotEmpty ? '@${deal.creatorUsername}' : 'Creator';
     return BarterCard(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -93,12 +169,12 @@ class _ContentCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: BarterNetworkImage(url: avatarUrl),
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: bc.primary.withValues(alpha: 0.12),
+                child: Text(
+                  creatorName[0].toUpperCase(),
+                  style: TextStyle(color: bc.primary, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(width: 12),
@@ -114,7 +190,7 @@ class _ContentCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      contentType,
+                      deal.offerTitle,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: bc.onSurfaceVariant,
                           ),
@@ -123,13 +199,13 @@ class _ContentCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: bc.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'PENDING',
+                  deal.status.toUpperCase().replaceAll('_', ' '),
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -139,28 +215,21 @@ class _ContentCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            caption,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: bc.onSurface,
-                ),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: double.infinity,
-              height: 180,
-              child: BarterNetworkImage(url: imageUrl),
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onOpenDealRoom,
+              icon: const Icon(Symbols.open_in_new, size: 16),
+              label: const Text('Inspect Submitted Links & Deal Room'),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => context.push('/deal/sample/revision'),
+                  onPressed: onRequestRevision,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: bc.onSurfaceVariant,
                     side: BorderSide(color: bc.outlineVariant.withValues(alpha: 0.3)),
@@ -175,7 +244,7 @@ class _ContentCard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => context.push('/deal/sample/rate-close'),
+                  onPressed: onApprove,
                   style: FilledButton.styleFrom(
                     backgroundColor: bc.primary,
                     foregroundColor: bc.onPrimary,
@@ -183,7 +252,13 @@ class _ContentCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(Symbols.check, size: 18),
+                  icon: busy
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: bc.onPrimary),
+                        )
+                      : const Icon(Symbols.check, size: 18),
                   label: const Text('APPROVE'),
                 ),
               ),

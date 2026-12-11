@@ -230,11 +230,144 @@ class _DealRoomBodyState extends ConsumerState<_DealRoomBody> {
                             }
                           }
                         }
+                      } else if (value == 'ship') {
+                        final trackingCtrl = TextEditingController();
+                        final carrierCtrl = TextEditingController(text: 'BlueDart');
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Mark Deal as Shipped'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextField(
+                                  controller: trackingCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Tracking Number *',
+                                    hintText: 'e.g. BD987654321',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: carrierCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Courier / Carrier',
+                                  ),
+                                ),
+                              ],
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm Dispatch')),
+                            ],
+                          ),
+                        );
+                        if (ok == true && trackingCtrl.text.trim().isNotEmpty && context.mounted) {
+                          try {
+                            await ref.read(dealRepositoryProvider).shipDeal(
+                              widget.dealId,
+                              trackingNumber: trackingCtrl.text.trim(),
+                              carrier: carrierCtrl.text.trim(),
+                            );
+                            ref.invalidate(dealRoomProvider(widget.dealId));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Marked as shipped!')));
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to ship: $e')));
+                            }
+                          }
+                        }
+                      } else if (value == 'confirm_receipt') {
+                        try {
+                          await ref.read(dealRepositoryProvider).confirmReceipt(widget.dealId);
+                          ref.invalidate(dealRoomProvider(widget.dealId));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Receipt confirmed!')));
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                          }
+                        }
+                      } else if (value == 'report_user') {
+                        final targetId = deal.messages
+                            .map((m) => m.senderId)
+                            .firstWhere((id) => id.isNotEmpty && id != currentUserId, orElse: () => '0');
+                        final reasonCtrl = TextEditingController();
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Report User'),
+                            content: TextField(
+                              controller: reasonCtrl,
+                              maxLines: 3,
+                              decoration: const InputDecoration(
+                                labelText: 'Reason',
+                                hintText: 'Describe policy violation or safety issue',
+                              ),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit Report')),
+                            ],
+                          ),
+                        );
+                        if (ok == true && reasonCtrl.text.trim().isNotEmpty && context.mounted) {
+                          try {
+                            await ref.read(brandRepositoryProvider).reportUser(
+                              targetUserId: targetId,
+                              reason: reasonCtrl.text.trim(),
+                              dealId: widget.dealId,
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted to Trust & Safety.')));
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                            }
+                          }
+                        }
+                      } else if (value == 'block_user') {
+                        final targetId = deal.messages
+                            .map((m) => m.senderId)
+                            .firstWhere((id) => id.isNotEmpty && id != currentUserId, orElse: () => '0');
+                        try {
+                          await ref.read(brandRepositoryProvider).blockUser(targetId);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User blocked from future collaborations.')));
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to block: $e')));
+                          }
+                        }
+                      } else if (value == 'report_review') {
+                        try {
+                          await ref.read(dealRepositoryProvider).reportReview(widget.dealId, 'Inappropriate or abusive review');
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Review flagged for moderation.')));
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                          }
+                        }
                       }
                     },
                     itemBuilder: (context) => [
+                      if (isBrand && deal.status == 'active')
+                        const PopupMenuItem(value: 'ship', child: Text('Mark as Shipped')),
+                      if (!isBrand && deal.status == 'shipped')
+                        const PopupMenuItem(value: 'confirm_receipt', child: Text('Confirm Receipt')),
                       const PopupMenuItem(value: 'dispute', child: Text('Report Problem / Dispute')),
                       const PopupMenuItem(value: 'cancel', child: Text('Cancel Deal')),
+                      const PopupMenuItem(value: 'report_user', child: Text('Report User')),
+                      const PopupMenuItem(value: 'block_user', child: Text('Block User')),
+                      if (deal.status == 'complete')
+                        const PopupMenuItem(value: 'report_review', child: Text('Report Review')),
                     ],
                   ),
                 ],
